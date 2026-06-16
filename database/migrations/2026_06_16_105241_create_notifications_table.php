@@ -3,6 +3,7 @@
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
+use App\Enums\NotificationTypeEnum;
 
 return new class extends Migration {
     public function up(): void
@@ -11,14 +12,7 @@ return new class extends Migration {
             $table->id();
             $table->foreignId('user_id')->constrained()->cascadeOnDelete();
             $table->foreignId('actor_id')->constrained('users')->cascadeOnDelete();
-            $table->enum('type', [
-                'followed_you',
-                'reacted_to_post',
-                'commented_on_post',
-                'joined_clan',
-                'invited_to_clan',
-                'post_in_clan',
-            ]);
+            $table->enum('type', array_column(NotificationTypeEnum::cases(), 'value'))->nullable();
             $table->string('notifiable_type')->nullable();
             $table->unsignedBigInteger('notifiable_id')->nullable();
             $table->boolean('is_read')->default(false);
