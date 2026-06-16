@@ -3,6 +3,7 @@
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
+use App\Enums\ClanRoleEnum;
 
 return new class extends Migration {
     public function up(): void
@@ -11,7 +12,7 @@ return new class extends Migration {
             $table->id();
             $table->foreignId('clan_id')->constrained()->cascadeOnDelete();
             $table->foreignId('user_id')->constrained()->cascadeOnDelete();
-            $table->enum('role', ['leader', 'officer', 'member'])->default('member');
+            $table->enum('role', array_column(ClanRoleEnum::cases(), 'value'))->nullable();
             $table->timestamp('joined_at')->useCurrent();
             $table->unique(['clan_id', 'user_id']);
         });

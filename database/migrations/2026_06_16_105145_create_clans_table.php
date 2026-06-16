@@ -3,6 +3,7 @@
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
+use App\Enums\ClanStatusEnum;
 
 return new class extends Migration {
     public function up(): void
@@ -16,7 +17,7 @@ return new class extends Migration {
             $table->string('background_image')->nullable();
             $table->string('background_music')->nullable();
             $table->text('description')->nullable();
-            $table->enum('status', ['active', 'inactive', 'banned'])->default('active');
+            $table->enum('status', array_column(ClanStatusEnum::cases(), 'value'))->nullable();
             $table->timestamps();
         });
     }
