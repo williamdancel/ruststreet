@@ -40,10 +40,13 @@ class UserController extends Controller
             'name'         => 'sometimes|string|max:255',
             'bio'          => 'sometimes|nullable|string|max:1000',
             'display_name' => 'sometimes|nullable|string|max:255',
-            'location'     => 'sometimes|nullable|string|max:255',
+            'location' => 'sometimes|nullable|string|max:2',
             'game_tag'     => 'sometimes|nullable|string|max:100',
             'roles'        => 'sometimes|nullable|array',
             'roles.*'      => 'string',
+            'discord' => 'sometimes|nullable|string|max:100',
+            'youtube' => 'sometimes|nullable|url|max:255',
+            'steam'   => 'sometimes|nullable|url|max:255',
         ]);
 
         $this->userService->updateProfile(auth()->user(), $data);
@@ -67,8 +70,15 @@ class UserController extends Controller
 
     public function updateBackgroundMusic(Request $request): RedirectResponse
     {
-        $request->validate(['background_music' => 'required|mimes:mp3,ogg,wav|max:10240']);
-        $this->userService->updateBackgroundMusic(auth()->user(), $request->file('background_music'));
+        $data = $request->validate([
+            'background_music' => [
+                'required',
+                'url',
+                'regex:/^(https?:\/\/)?(www\.)?(youtube\.com\/watch\?v=|youtu\.be\/)[\w\-]{11}/',
+            ],
+        ]);
+
+        $this->userService->updateBackgroundMusic(auth()->user(), $data['background_music']);
         return back()->with('success', 'Background music updated.');
     }
 }

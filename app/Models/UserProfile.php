@@ -9,6 +9,7 @@ class UserProfile extends Model
     protected $fillable = [
         'user_id', 'display_name', 'location', 'game_tag',
         'roles', 'total_posts', 'total_followers', 'total_following',
+        'discord', 'youtube', 'steam',
     ];
 
     protected $casts = [

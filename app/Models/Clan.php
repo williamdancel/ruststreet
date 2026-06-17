@@ -14,7 +14,8 @@ class Clan extends Model
 
     protected $fillable = [
         'owner_id', 'name', 'slug', 'avatar',
-        'background_image', 'background_music', 'description', 'status',
+        'background_image', 'background_music',
+        'description', 'discord', 'status',
     ];
 
     protected $casts = [

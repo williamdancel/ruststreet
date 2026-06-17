@@ -25,6 +25,7 @@ class ClanService
             'description' => isset($data['description'])
                 ? $this->profanity->clean($data['description'])
                 : null,
+            'discord'     => $data['discord'] ?? null,
             'status'      => 'active',
         ]);
 
@@ -45,6 +46,7 @@ class ClanService
             'description' => isset($data['description'])
                 ? $this->profanity->clean($data['description'])
                 : $clan->description,
+            'discord'     => $data['discord']     ?? $clan->discord,
         ]);
 
         return $clan->fresh();
@@ -64,10 +66,9 @@ class ClanService
         return $clan;
     }
 
-    public function updateBackgroundMusic(Clan $clan, UploadedFile $file): Clan
+    public function updateBackgroundMusic(Clan $clan, string $youtubeUrl): Clan
     {
-        if ($clan->background_music) Storage::disk('public')->delete($clan->background_music);
-        $clan->update(['background_music' => $file->store('clan-music', 'public')]);
+        $clan->update(['background_music' => $youtubeUrl]);
         return $clan;
     }
 

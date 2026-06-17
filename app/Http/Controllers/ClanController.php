@@ -50,6 +50,7 @@ class ClanController extends Controller
         $data = $request->validate([
             'name'        => 'sometimes|string|max:100',
             'description' => 'nullable|string|max:1000',
+            'discord' => 'sometimes|nullable|string|max:100',
         ]);
 
         $this->clanService->updateClan($clan, $data);
@@ -76,8 +77,16 @@ class ClanController extends Controller
     public function updateBackgroundMusic(Request $request, Clan $clan): RedirectResponse
     {
         abort_if(!$clan->isOwner(auth()->user()), 403);
-        $request->validate(['background_music' => 'required|mimes:mp3,ogg,wav|max:10240']);
-        $this->clanService->updateBackgroundMusic($clan, $request->file('background_music'));
+
+        $data = $request->validate([
+            'background_music' => [
+                'required',
+                'url',
+                'regex:/^(https?:\/\/)?(www\.)?(youtube\.com\/watch\?v=|youtu\.be\/)[\w\-]{11}/',
+            ],
+        ]);
+
+        $this->clanService->updateBackgroundMusic($clan, $data['background_music']);
         return back()->with('success', 'Background music updated.');
     }
 

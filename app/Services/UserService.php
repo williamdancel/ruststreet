@@ -27,6 +27,9 @@ class UserService
                 'location'     => $data['location']     ?? null,
                 'game_tag'     => $data['game_tag']     ?? null,
                 'roles'        => $data['roles']        ?? [],
+                'discord'      => $data['discord']        ?? null,
+                'youtube'      => $data['youtube']        ?? null,
+                'steam'        => $data['steam']          ?? null,
             ]
         );
 
@@ -51,12 +54,9 @@ class UserService
         return $user;
     }
 
-    public function updateBackgroundMusic(User $user, UploadedFile $file): User
+    public function updateBackgroundMusic(User $user, string $youtubeUrl): User
     {
-        if ($user->background_music) {
-            Storage::disk('public')->delete($user->background_music);
-        }
-        $user->update(['background_music' => $file->store('music', 'public')]);
+        $user->update(['background_music' => $youtubeUrl]);
         return $user;
     }
 
