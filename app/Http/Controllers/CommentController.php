@@ -1,0 +1,27 @@
+<?php
+namespace App\Http\Controllers;
+
+use App\Models\Comment;
+use App\Models\Post;
+use App\Services\CommentService;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+
+class CommentController extends Controller
+{
+    public function __construct(protected CommentService $commentService) {}
+
+    public function store(Request $request, Post $post): RedirectResponse
+    {
+        $data = $request->validate(['content' => 'required|string|max:1000']);
+        $this->commentService->addComment(auth()->user(), $post, $data['content']);
+        return back()->with('success', 'Comment added.');
+    }
+
+    public function destroy(Comment $comment): RedirectResponse
+    {
+        abort_if(auth()->id() !== $comment->user_id, 403);
+        $this->commentService->deleteComment($comment);
+        return back()->with('success', 'Comment deleted.');
+    }
+}

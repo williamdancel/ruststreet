@@ -1,48 +1,152 @@
 <?php
-
 namespace App\Models;
 
-// use Illuminate\Contracts\Auth\MustVerifyEmail;
-use Database\Factories\UserFactory;
-use Illuminate\Database\Eloquent\Attributes\Fillable;
-use Illuminate\Database\Eloquent\Attributes\Hidden;
+use App\Enums\UserStatusEnum;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
-use Illuminate\Support\Carbon;
-use Laravel\Fortify\TwoFactorAuthenticatable;
 
-/**
- * @property int $id
- * @property string $name
- * @property string $email
- * @property Carbon|null $email_verified_at
- * @property string $password
- * @property string|null $two_factor_secret
- * @property string|null $two_factor_recovery_codes
- * @property Carbon|null $two_factor_confirmed_at
- * @property string|null $remember_token
- * @property Carbon|null $created_at
- * @property Carbon|null $updated_at
- */
-#[Fillable(['name', 'email', 'password'])]
-#[Hidden(['password', 'two_factor_secret', 'two_factor_recovery_codes', 'remember_token'])]
 class User extends Authenticatable
 {
-    /** @use HasFactory<UserFactory> */
-    use HasFactory, Notifiable, TwoFactorAuthenticatable;
+    use HasFactory, Notifiable, SoftDeletes;
 
-    /**
-     * Get the attributes that should be cast.
-     *
-     * @return array<string, string>
-     */
-    protected function casts(): array
+    protected $fillable = [
+        'name', 'email', 'password',
+        'avatar', 'background_image', 'background_music',
+        'bio', 'status', 'is_admin',
+    ];
+
+    protected $hidden = ['password', 'remember_token'];
+
+    protected $casts = [
+        'email_verified_at' => 'datetime',
+        'password'          => 'hashed',
+        'is_admin'          => 'boolean',
+        'status'            => UserStatusEnum::class,
+    ];
+
+    // ── Profile ──────────────────────────────────────────
+    public function profile(): HasOne
     {
-        return [
-            'email_verified_at' => 'datetime',
-            'password' => 'hashed',
-            'two_factor_confirmed_at' => 'datetime',
-        ];
+        return $this->hasOne(UserProfile::class);
+    }
+
+    public function playerStat(): HasOne
+    {
+        return $this->hasOne(PlayerStat::class);
+    }
+
+    public function playerServers(): HasMany
+    {
+        return $this->hasMany(PlayerServer::class);
+    }
+
+    public function playerScreenshots(): HasMany
+    {
+        return $this->hasMany(PlayerScreenshot::class);
+    }
+
+    // ── Posts & Interactions ─────────────────────────────
+    public function posts(): HasMany
+    {
+        return $this->hasMany(Post::class)->latest();
+    }
+
+    public function comments(): HasMany
+    {
+        return $this->hasMany(Comment::class);
+    }
+
+    public function reactions(): HasMany
+    {
+        return $this->hasMany(Reaction::class);
+    }
+
+    // ── Clans ────────────────────────────────────────────
+    public function ownedClans(): HasMany
+    {
+        return $this->hasMany(Clan::class, 'owner_id');
+    }
+
+    public function clanMemberships(): HasMany
+    {
+        return $this->hasMany(ClanMember::class);
+    }
+
+    public function clans(): BelongsToMany
+    {
+        return $this->belongsToMany(Clan::class, 'clan_members')
+            ->withPivot('role', 'joined_at', 'left_at');
+    }
+
+    public function activeClans(): BelongsToMany
+    {
+        return $this->belongsToMany(Clan::class, 'clan_members')
+            ->withPivot('role', 'joined_at', 'left_at')
+            ->wherePivotNull('left_at');
+    }
+
+    public function pastClans(): BelongsToMany
+    {
+        return $this->belongsToMany(Clan::class, 'clan_members')
+            ->withPivot('role', 'joined_at', 'left_at')
+            ->wherePivotNotNull('left_at');
+    }
+
+    // ── Follows ──────────────────────────────────────────
+    public function following(): HasMany
+    {
+        return $this->hasMany(Follow::class, 'follower_id');
+    }
+
+    public function followers(): HasMany
+    {
+        return $this->hasMany(Follow::class, 'following_id');
+    }
+
+    public function isFollowing(User $user): bool
+    {
+        return $this->following()->where('following_id', $user->id)->exists();
+    }
+
+    // ── Notifications ────────────────────────────────────
+    public function appNotifications(): HasMany
+    {
+        return $this->hasMany(Notification::class)->latest('created_at');
+    }
+
+    public function unreadNotificationsCount(): int
+    {
+        return $this->appNotifications()->where('is_read', false)->count();
+    }
+
+    // ── Reports ──────────────────────────────────────────
+    public function reports(): HasMany
+    {
+        return $this->hasMany(Report::class, 'reporter_id');
+    }
+
+    public function reportedByUsers()
+    {
+        return $this->morphMany(Report::class, 'reportable');
+    }
+
+    // ── Accessors ────────────────────────────────────────
+    public function getAvatarUrlAttribute(): string
+    {
+        return $this->avatar
+            ? asset('storage/' . $this->avatar)
+            : asset('images/default-avatar.png');
+    }
+
+    public function getBackgroundUrlAttribute(): string
+    {
+        return $this->background_image
+            ? asset('storage/' . $this->background_image)
+            : asset('images/default-bg.jpg');
     }
 }
