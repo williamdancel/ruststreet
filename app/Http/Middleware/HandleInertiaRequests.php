@@ -1,5 +1,4 @@
 <?php
-
 namespace App\Http\Middleware;
 
 use Illuminate\Http\Request;
@@ -7,41 +6,42 @@ use Inertia\Middleware;
 
 class HandleInertiaRequests extends Middleware
 {
-    /**
-     * The root template that's loaded on the first page visit.
-     *
-     * @see https://inertiajs.com/server-side-setup#root-template
-     *
-     * @var string
-     */
     protected $rootView = 'app';
 
-    /**
-     * Determines the current asset version.
-     *
-     * @see https://inertiajs.com/asset-versioning
-     */
-    public function version(Request $request): ?string
+    public function version(Request $request): string|null
     {
         return parent::version($request);
     }
 
-    /**
-     * Define the props that are shared by default.
-     *
-     * @see https://inertiajs.com/shared-data
-     *
-     * @return array<string, mixed>
-     */
     public function share(Request $request): array
     {
-        return [
-            ...parent::share($request),
-            'name' => config('app.name'),
+        $user = $request->user();
+
+        return array_merge(parent::share($request), [
             'auth' => [
-                'user' => $request->user(),
+                'user' => $user ? array_merge($user->toArray(), [
+                    'avatar_url'      => $user->avatar_url,
+                    'background_url'  => $user->background_url,
+                    'active_clans'    => $user->activeClans()
+                        ->select('clans.id', 'clans.name', 'clans.slug', 'clans.avatar')
+                        ->get()
+                        ->map(fn($c) => [
+                            'id'         => $c->id,
+                            'name'       => $c->name,
+                            'slug'       => $c->slug,
+                            'avatar_url' => $c->avatar
+                                ? asset('storage/' . $c->avatar)
+                                : asset('images/default-clan-avatar.png'),
+                        ]),
+                ]) : null,
             ],
-            'sidebarOpen' => ! $request->hasCookie('sidebar_state') || $request->cookie('sidebar_state') === 'true',
-        ];
+            'flash' => [
+                'success' => session('success'),
+                'error'   => session('error'),
+            ],
+            'unreadNotifications' => $user
+                ? $user->unreadNotificationsCount()
+                : 0,
+        ]);
     }
 }

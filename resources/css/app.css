@@ -1,9 +1,30 @@
 @import 'tailwindcss';
 
 @import 'tw-animate-css';
+@import url('https://fonts.googleapis.com/css2?family=Oswald:wght@400;500;600;700&family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap');
+
 
 @source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
 @source '../../storage/framework/views/*.php';
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+    font-family: 'Inter', sans-serif;
+    background-color: #1a1714;
+    color: #f0ebe3;
+    line-height: 1.6;
+}
+
+::-webkit-scrollbar { width: 6px; }
+::-webkit-scrollbar-track { background: #1a1714; }
+::-webkit-scrollbar-thumb { background: #3d3530; border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: #e8750a; }
+
+::selection { background: #e8750a44; color: #f0ebe3; }
+
+a { color: inherit; }
+button { font-family: inherit; }
 
 @custom-variant dark (&:is(.dark *));
 
