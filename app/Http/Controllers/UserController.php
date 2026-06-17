@@ -14,12 +14,30 @@ class UserController extends Controller
     public function show(string $name): Response
     {
         $user = \App\Models\User::with([
-            'profile', 'playerStat', 'playerServers',
-            'playerScreenshots', 'activeClans', 'pastClans',
-        ])->where('name', $name)->firstOrFail();
+            'profile',
+            'playerStat',
+            'playerServers',
+            'playerScreenshots',
+            'posts.user.profile',
+            'posts.clan',
+            'posts.reactions',
+            'posts.comments.user.profile',
+            'activeClans',
+            'pastClans',
+        ])
+        ->where('name', $name)
+        ->firstOrFail();
+
+        // Append avatar_url to clans
+        $user->activeClans->each(fn($c) => $c->append(['avatar_url', 'background_url']));
+        $user->pastClans->each(fn($c) => $c->append(['avatar_url', 'background_url']));
+        $user->playerScreenshots->each(fn($s) => $s->append('url'));
 
         return Inertia::render('Profile/Show', [
-            'profileUser'  => $user,
+            'profileUser'  => array_merge($user->toArray(), [
+                'avatar_url'     => $user->avatar_url,
+                'background_url' => $user->background_url,
+            ]),
             'isFollowing'  => auth()->user()->isFollowing($user),
             'isOwnProfile' => auth()->id() === $user->id,
         ]);
