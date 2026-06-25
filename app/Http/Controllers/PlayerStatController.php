@@ -10,6 +10,7 @@ use App\Models\PlayerScreenshot;
 use App\Services\PlayerStatService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use App\Enums\FavoriteMonumentEnum;
 
 class PlayerStatController extends Controller
 {
@@ -17,20 +18,16 @@ class PlayerStatController extends Controller
 
     public function update(Request $request): RedirectResponse
     {
-        $data = $request->validate([
-            'hours_played'             => ['nullable', \Illuminate\Validation\Rule::enum(HoursPlayedEnum::class)],
-            'group_preference'         => ['nullable', \Illuminate\Validation\Rule::enum(GroupPreferenceEnum::class)],
-            'favorite_weapon'          => ['nullable', \Illuminate\Validation\Rule::enum(FavoriteWeaponEnum::class)],
-            'skill_raider'             => 'nullable|integer|min:1|max:5',
-            'skill_pvp'                => 'nullable|integer|min:1|max:5',
-            'skill_node_farmer'        => 'nullable|integer|min:1|max:5',
-            'skill_tea_farmer'         => 'nullable|integer|min:1|max:5',
-            'skill_fish_farmer'        => 'nullable|integer|min:1|max:5',
-            'skill_monument_knowledge' => 'nullable|integer|min:1|max:5',
-            'skill_components_farmer'  => 'nullable|integer|min:1|max:5',
-            'skill_electrician'        => 'nullable|integer|min:1|max:5',
-            'skill_base_build'         => 'nullable|integer|min:1|max:5',
-        ]);
+        $skillRules = collect(\App\Models\PlayerStat::$skillColumns)->keys()
+            ->mapWithKeys(fn($key) => [$key => 'nullable|integer|min:1|max:5'])
+            ->toArray();
+
+        $data = $request->validate(array_merge([
+            'hours_played'      => ['nullable', \Illuminate\Validation\Rule::enum(HoursPlayedEnum::class)],
+            'group_preference'  => ['nullable', \Illuminate\Validation\Rule::enum(GroupPreferenceEnum::class)],
+            'favorite_weapon'   => ['nullable', \Illuminate\Validation\Rule::enum(FavoriteWeaponEnum::class)],
+            'favorite_monument' => ['nullable', \Illuminate\Validation\Rule::enum(FavoriteMonumentEnum::class)],
+        ], $skillRules));
 
         $this->statService->updateStats(auth()->user(), $data);
 
@@ -56,14 +53,19 @@ class PlayerStatController extends Controller
             'screenshot' => 'required|image|max:5120',
             'type'       => ['required', \Illuminate\Validation\Rule::enum(ScreenshotTypeEnum::class)],
             'caption'    => 'nullable|string|max:255',
+            [
+                'screenshot.mimes' => 'Only PNG, JPG, JPEG, or WEBP images are allowed.',
+                'screenshot.max'   => 'Screenshot must be under 5MB.',
+            ]
         ]);
 
-        $this->statService->addScreenshot(
-            auth()->user(),
-            $request->file('screenshot'),
-            $data['type'],
-            $data['caption'] ?? null,
-        );
+        try {
+            $this->statService->addScreenshot(
+                auth()->user(), $request->file('screenshot'), $data['type'], $data['caption'] ?? null,
+            );
+        } catch (\Exception $e) {
+            return back()->with('error', $e->getMessage());
+        }
 
         return back()->with('success', 'Screenshot uploaded.');
     }

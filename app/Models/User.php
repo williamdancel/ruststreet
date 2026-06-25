@@ -17,7 +17,7 @@ class User extends Authenticatable
     protected $fillable = [
         'name', 'email', 'password',
         'avatar', 'background_image', 'background_music',
-        'bio', 'status', 'is_admin',
+        'bio', 'status', 'is_admin','ruststreet_uid', 'must_change_password',
     ];
 
     protected $hidden = ['password', 'remember_token'];
@@ -27,7 +27,10 @@ class User extends Authenticatable
         'password'          => 'hashed',
         'is_admin'          => 'boolean',
         'status'            => UserStatusEnum::class,
+        'must_change_password' => 'boolean',
     ];
+
+    protected $appends = ['avatar_url', 'background_url'];
 
     // ── Profile ──────────────────────────────────────────
     public function profile(): HasOne
@@ -147,6 +150,11 @@ class User extends Authenticatable
     {
         return $this->background_image
             ? asset('storage/' . $this->background_image)
-            : asset('images/default-bg.jpg');
+            : asset('images/default-bg.png');
+    }
+
+    public function clanApplications(): HasMany
+    {
+        return $this->hasMany(ClanApplication::class);
     }
 }

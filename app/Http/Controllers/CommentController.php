@@ -18,6 +18,17 @@ class CommentController extends Controller
         return back()->with('success', 'Comment added.');
     }
 
+    public function update(Request $request, Comment $comment): RedirectResponse
+    {
+        abort_if(auth()->id() !== $comment->user_id, 403);
+
+        $data = $request->validate(['content' => 'required|string|max:1000']);
+
+        $this->commentService->updateComment($comment, $data['content']);
+
+        return back()->with('success', 'Comment updated.');
+    }
+
     public function destroy(Comment $comment): RedirectResponse
     {
         abort_if(auth()->id() !== $comment->user_id, 403);

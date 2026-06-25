@@ -4,19 +4,30 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Clan;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
 
 class ClanController extends Controller
 {
-    public function index(): Response
+    public function index(Request $request): Response
     {
-        $clans = Clan::withTrashed()
-            ->with('owner.profile')
-            ->latest()
-            ->paginate(20);
+        $tab = $request->get('tab', 'active');
 
-        return Inertia::render('Admin/Clans/Index', ['clans' => $clans]);
+        $query = Clan::with('owner.profile')->latest();
+
+        if ($tab === 'deleted') {
+            $query->onlyTrashed();
+        } else {
+            $query->withoutTrashed();
+        }
+
+        $clans = $query->paginate(20)->withQueryString();
+
+        return Inertia::render('admin/clans/Index', [
+            'clans' => $clans,
+            'tab'   => $tab,
+        ]);
     }
 
     public function ban(Clan $clan): RedirectResponse

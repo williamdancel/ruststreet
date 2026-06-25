@@ -10,6 +10,24 @@ class FollowService
         protected NotificationService $notifications
     ) {}
 
+    public function getFollowers(User $user, int $perPage = 20)
+    {
+        return $user->followers()
+            ->with('follower.profile')
+            ->latest()
+            ->paginate($perPage)
+            ->through(fn($follow) => $follow->follower);
+    }
+
+    public function getFollowing(User $user, int $perPage = 20)
+    {
+        return $user->following()
+            ->with('following.profile')
+            ->latest()
+            ->paginate($perPage)
+            ->through(fn($follow) => $follow->following);
+    }
+
     public function follow(User $follower, User $target): void
     {
         if ($follower->id === $target->id) return;

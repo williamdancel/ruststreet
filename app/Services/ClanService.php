@@ -18,22 +18,25 @@ class ClanService
 
     public function createClan(User $owner, array $data): Clan
     {
+        $existingClan = Clan::where('owner_id', $owner->id)->whereNull('deleted_at')->exists();
+        if ($existingClan) {
+            throw new \Exception('You can only own one clan at a time.');
+        }
+
         $clan = Clan::create([
             'owner_id'    => $owner->id,
             'name'        => $data['name'],
             'slug'        => Str::slug($data['name']) . '-' . Str::random(4),
-            'description' => isset($data['description'])
-                ? $this->profanity->clean($data['description'])
-                : null,
+            'description' => isset($data['description']) ? $this->profanity->clean($data['description']) : null,
             'discord'     => $data['discord'] ?? null,
+            'region'      => $data['region'] ?? null,
+            'platforms'   => $data['platforms'] ?? [],
             'status'      => 'active',
         ]);
 
         ClanMember::create([
-            'clan_id'   => $clan->id,
-            'user_id'   => $owner->id,
-            'role'      => ClanRoleEnum::Leader->value,
-            'joined_at' => now(),
+            'clan_id' => $clan->id, 'user_id' => $owner->id,
+            'role' => ClanRoleEnum::LEADER->value, 'joined_at' => now(),
         ]);
 
         return $clan->load('owner', 'clanMembers');
@@ -43,10 +46,10 @@ class ClanService
     {
         $clan->update([
             'name'        => $data['name'] ?? $clan->name,
-            'description' => isset($data['description'])
-                ? $this->profanity->clean($data['description'])
-                : $clan->description,
-            'discord'     => $data['discord']     ?? $clan->discord,
+            'description' => isset($data['description']) ? $this->profanity->clean($data['description']) : $clan->description,
+            'discord'     => $data['discord']   ?? $clan->discord,
+            'region'      => $data['region']    ?? $clan->region,
+            'platforms'   => $data['platforms']  ?? $clan->platforms,
         ]);
 
         return $clan->fresh();
@@ -87,7 +90,7 @@ class ClanService
         $member = ClanMember::create([
             'clan_id'   => $clan->id,
             'user_id'   => $user->id,
-            'role'      => ClanRoleEnum::Recruit->value,
+            'role'      => ClanRoleEnum::RECRUIT->value,
             'joined_at' => now(),
         ]);
 
@@ -105,7 +108,7 @@ class ClanService
     {
         ClanMember::where('clan_id', $clan->id)
             ->where('user_id', $user->id)
-            ->whereNot('role', ClanRoleEnum::Leader->value)
+            ->whereNot('role', ClanRoleEnum::LEADER->value)
             ->update(['left_at' => now()]);
     }
 
@@ -113,7 +116,7 @@ class ClanService
     {
         ClanMember::where('clan_id', $clan->id)
             ->where('user_id', $target->id)
-            ->whereNot('role', ClanRoleEnum::Leader->value)
+            ->whereNot('role', ClanRoleEnum::LEADER->value)
             ->update(['left_at' => now()]);
     }
 

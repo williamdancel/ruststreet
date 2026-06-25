@@ -13,11 +13,11 @@ class DashboardController extends Controller
 {
     public function index(): Response
     {
-        return Inertia::render('Admin/Dashboard', [
+        return Inertia::render('admin/Index', [
             'stats' => [
-                'total_users'    => User::count(),
-                'total_clans'    => Clan::count(),
-                'total_posts'    => Post::count(),
+                'total_users'     => User::count(),
+                'total_clans'     => Clan::count(),
+                'total_posts'     => Post::count(),
                 'pending_reports' => Report::where('status', 'pending')->count(),
             ],
         ]);

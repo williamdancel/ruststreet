@@ -3,16 +3,12 @@ import AppContent from '@/components/AppContent.vue';
 import AppShell from '@/components/AppShell.vue';
 import AppSidebar from '@/components/AppSidebar.vue';
 import AppSidebarHeader from '@/components/AppSidebarHeader.vue';
+import FlashMessage from '@/components/FlashMessage.vue';
 import { Toaster } from '@/components/ui/sonner';
 import type { BreadcrumbItem } from '@/types';
 
-type Props = {
-    breadcrumbs?: BreadcrumbItem[];
-};
-
-withDefaults(defineProps<Props>(), {
-    breadcrumbs: () => [],
-});
+type Props = { breadcrumbs?: BreadcrumbItem[] };
+withDefaults(defineProps<Props>(), { breadcrumbs: () => [] });
 </script>
 
 <template>
@@ -20,7 +16,10 @@ withDefaults(defineProps<Props>(), {
         <AppSidebar />
         <AppContent variant="sidebar" class="overflow-x-hidden">
             <AppSidebarHeader :breadcrumbs="breadcrumbs" />
-            <slot />
+            <FlashMessage />
+            <div class="flex-1 px-6 py-8 lg:px-10">
+                <slot />
+            </div>
         </AppContent>
         <Toaster />
     </AppShell>

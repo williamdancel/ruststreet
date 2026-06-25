@@ -32,6 +32,12 @@ class CommentService
         return $comment->load('user.profile');
     }
 
+    public function updateComment(Comment $comment, string $content): Comment
+    {
+        $comment->update(['content' => $this->profanity->clean($content)]);
+        return $comment->fresh('user.profile');
+    }
+
     public function deleteComment(Comment $comment): void
     {
         $comment->post->decrement('comments_count');

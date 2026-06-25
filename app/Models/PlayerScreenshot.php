@@ -13,6 +13,8 @@ class PlayerScreenshot extends Model
         'type' => ScreenshotTypeEnum::class,
     ];
 
+    protected $appends = ['url'];
+
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);

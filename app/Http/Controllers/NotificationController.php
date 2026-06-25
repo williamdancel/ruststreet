@@ -15,7 +15,7 @@ class NotificationController extends Controller
     public function index(): Response
     {
         $notifications = $this->notificationService->getForUser(auth()->user());
-        return Inertia::render('Notifications/Index', ['notifications' => $notifications]);
+        return Inertia::render('notifications/Index', ['notifications' => $notifications]);
     }
 
     public function markAllRead(): RedirectResponse

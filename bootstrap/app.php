@@ -18,8 +18,10 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->encryptCookies(except: ['appearance', 'sidebar_state']);
         
         $middleware->alias([
-            'admin' => \App\Http\Middleware\EnsureUserIsAdmin::class,
+            'admin'           => \App\Http\Middleware\EnsureUserIsAdmin::class,
+            'password.change' => \App\Http\Middleware\EnsurePasswordChanged::class,
         ]);
+        $middleware->appendToGroup('web', \App\Http\Middleware\EnsurePasswordChanged::class);
 
         $middleware->web(append: [
             HandleAppearance::class,

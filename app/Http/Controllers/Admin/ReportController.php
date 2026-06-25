@@ -16,7 +16,7 @@ class ReportController extends Controller
     {
         $reports = $this->reportService->getPending();
 
-        return Inertia::render('Admin/Reports/Index', ['reports' => $reports]);
+        return Inertia::render('admin/reports/Index', ['reports' => $reports]);
     }
 
     public function resolve(Report $report): RedirectResponse

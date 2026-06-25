@@ -1,30 +1,57 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { ref, nextTick } from 'vue'
 import { useForm } from '@inertiajs/vue3'
-import { route } from 'ziggy-js'
+import { MessageSquare, Swords, Megaphone, Search, ImagePlus, X, TvMinimalPlay, Globe, Users as UsersIcon } from '@lucide/vue'
+import RsAvatar from '@/components/RsAvatar.vue'
+import RsButton from '@/components/RsButton.vue'
+import { store as postStore } from '@/routes/posts'
 
-const props = defineProps<{ user: any }>()
+defineProps<{ user: any }>()
 
 const expanded = ref(false)
+const textareaRef = ref<HTMLTextAreaElement | null>(null)
 const mediaPreview = ref<string | null>(null)
+const mediaError = ref<string | null>(null)
 
 const form = useForm({
     content: '',
     type: 'general',
+    visibility: 'global',
     clan_id: null as number | null,
     media: null as File | null,
+    youtube_url: '',
 })
 
 const postTypes = [
-    { value: 'general',          label: '💬 General',          color: '#6b6055' },
-    { value: 'experience',       label: '⚔️ Experience',        color: '#e8750a' },
-    { value: 'recruiting',       label: '📢 Recruiting',        color: '#4caf50' },
-    { value: 'looking_for_clan', label: '🔍 Looking for Clan',  color: '#2196f3' },
+    { value: 'general',          label: 'General',          icon: MessageSquare, color: '#8a7e72' },
+    { value: 'experience',       label: 'Experience',        icon: Swords,        color: '#ff7b1a' },
+    { value: 'recruiting',       label: 'Recruiting',        icon: Megaphone,     color: '#22c55e' },
+    { value: 'looking_for_clan', label: 'Looking for Clan',  icon: Search,        color: '#3b82f6' },
 ]
+
+const ALLOWED_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif']
+const MAX_SIZE_MB = 5
+
+function expandAndFocus() {
+    expanded.value = true
+    nextTick(() => textareaRef.value?.focus())
+}
 
 function onFileChange(e: Event) {
     const file = (e.target as HTMLInputElement).files?.[0]
     if (!file) return
+
+    mediaError.value = null
+
+    if (!ALLOWED_TYPES.includes(file.type)) {
+        mediaError.value = 'Only PNG, JPG, WEBP, or GIF images are allowed.'
+        return
+    }
+    if (file.size > MAX_SIZE_MB * 1024 * 1024) {
+        mediaError.value = `Image must be under ${MAX_SIZE_MB}MB.`
+        return
+    }
+
     form.media = file
     mediaPreview.value = URL.createObjectURL(file)
 }
@@ -32,10 +59,18 @@ function onFileChange(e: Event) {
 function removeMedia() {
     form.media = null
     mediaPreview.value = null
+    mediaError.value = null
+}
+
+function cancel() {
+    expanded.value = false
+    form.reset()
+    mediaPreview.value = null
+    mediaError.value = null
 }
 
 function submit() {
-    form.post(route('posts.store'), {
+    form.post(postStore().url, {
         forceFormData: true,
         onSuccess: () => {
             form.reset()
@@ -47,218 +82,125 @@ function submit() {
 </script>
 
 <template>
-    <div class="create-post">
-        <div class="create-post-header" @click="expanded = true">
-            <img
-                :src="user?.avatar_url ?? '/images/default-avatar.png'"
-                :alt="user?.name"
-                class="cp-avatar"
-            />
-            <div class="cp-input-fake" :class="{ active: expanded }">
-                What's on your mind, {{ user?.name?.split(' ')[0] }}?
+    <div
+        class="rounded-2xl border border-[#3d3530] bg-gradient-to-br from-[#2a2520] to-[#221e1a] p-3 transition-colors sm:p-4"
+        :class="{ 'border-[#ff7b1a44]': expanded }"
+    >
+        <div class="flex items-start gap-3">
+            <RsAvatar :src="user?.avatar_url" size="md" ring class="mt-0.5" />
+
+            <div class="flex-1">
+                
+                <textarea
+                    ref="textareaRef"
+                    v-model="form.content"
+                    rows="3"
+                    :placeholder="`What's on your mind, ${user?.name?.split(' ')[0]}?`"
+                    class="w-full resize-none rounded-xl border border-[#3d3530] bg-[#100e0c] p-3 text-sm text-[#f5f0e8] placeholder-[#5c5249] outline-none transition-colors focus:border-[#ff7b1a44]"
+                    :class="expanded
+                        ? 'rounded-xl border-[#ff7b1a44] p-3'
+                        : 'border-[#3d3530] cursor-text'"
+                    @focus="expandAndFocus"
+                    @input="(e) => { if (!expanded) expanded = true }"
+                />
+                <p v-if="form.errors.content" class="mt-1 text-xs text-red-400">{{ form.errors.content }}</p>
             </div>
         </div>
 
-        <transition name="expand">
-            <div v-if="expanded" class="create-post-body">
-                <textarea
-                    v-model="form.content"
-                    class="cp-textarea"
-                    placeholder="Share your experience, recruit players, or find a clan..."
-                    rows="3"
-                    autofocus
-                />
-
-                <!-- Media preview -->
-                <div v-if="mediaPreview" class="media-preview">
-                    <img :src="mediaPreview" alt="preview" class="media-thumb" />
-                    <button class="media-remove" @click="removeMedia">✕</button>
+        <Transition name="expand">
+            <div v-if="expanded" class="mt-4 flex flex-col gap-3">
+                <!-- Image preview -->
+                <div v-if="mediaPreview" class="relative inline-block">
+                    <img :src="mediaPreview" class="max-h-48 rounded-xl border border-[#3d3530] object-cover" />
+                    <button
+                        class="absolute right-2 top-2 flex h-6 w-6 items-center justify-center rounded-full bg-[#100e0ccc] text-[#f5f0e8] transition-colors hover:bg-[#ef4444]"
+                        @click="removeMedia"
+                    >
+                        <X :size="13" />
+                    </button>
                 </div>
 
-                <!-- Post type selector -->
-                <div class="cp-types">
+                <!-- YouTube preview -->
+                <div v-if="form.youtube_url" class="flex items-center gap-2 rounded-xl border border-[#ff000033] bg-[#ff00000d] px-3 py-2">
+                    <TvMinimalPlay :size="16" class="text-[#ff5c5c]" />
+                    <span class="truncate text-xs text-[#d4b896]">{{ form.youtube_url }}</span>
+                    <button class="ml-auto text-[#8a7e72] hover:text-[#ef4444]" @click="form.youtube_url = ''">
+                        <X :size="13" />
+                    </button>
+                </div>
+
+                <!-- Post type pills -->
+                <div class="flex flex-wrap gap-2">
                     <button
                         v-for="t in postTypes"
                         :key="t.value"
-                        class="type-btn"
-                        :class="{ selected: form.type === t.value }"
-                        :style="form.type === t.value ? { borderColor: t.color, color: t.color } : {}"
+                        type="button"
+                        class="flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-all"
+                        :style="form.type === t.value
+                            ? { borderColor: t.color, color: t.color, background: t.color + '1a' }
+                            : { borderColor: '#3d3530', color: '#8a7e72' }"
                         @click="form.type = t.value"
                     >
+                        <component :is="t.icon" :size="13" />
                         {{ t.label }}
                     </button>
                 </div>
 
-                <!-- Actions -->
-                <div class="cp-actions">
-                    <label class="cp-media-btn">
-                        📷 Photo / Video
-                        <input type="file" accept="image/*" class="hidden" @change="onFileChange" />
-                    </label>
-
-                    <div class="cp-right-actions">
-                        <button class="btn-cancel" @click="expanded = false; form.reset()">
-                            Cancel
-                        </button>
-                        <button
-                            class="btn-post"
-                            :disabled="!form.content.trim() || form.processing"
-                            @click="submit"
-                        >
-                            {{ form.processing ? 'Posting...' : 'Post' }}
-                        </button>
-                    </div>
+                <!-- Visibility toggle -->
+                <div class="flex items-center gap-2">
+                    <span class="text-xs text-[#8a7e72]">Visible to:</span>
+                    <button
+                        type="button"
+                        class="flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-all"
+                        :class="form.visibility === 'global' ? 'border-[#ff7b1a] bg-[#ff7b1a1a] text-[#ff9438]' : 'border-[#3d3530] text-[#8a7e72]'"
+                        @click="form.visibility = 'global'"
+                    >
+                        <Globe :size="13" /> Everyone
+                    </button>
+                    <button
+                        type="button"
+                        class="flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-all"
+                        :class="form.visibility === 'followers' ? 'border-[#3b82f6] bg-[#3b82f61a] text-[#3b82f6]' : 'border-[#3d3530] text-[#8a7e72]'"
+                        @click="form.visibility = 'followers'"
+                    >
+                        <UsersIcon :size="13" /> Followers Only
+                    </button>
                 </div>
 
-                <p v-if="form.errors.content" class="cp-error">{{ form.errors.content }}</p>
+                <!-- Attachment row -->
+                <div class="flex flex-col gap-2 rounded-xl bg-[#100e0c] p-3 sm:flex-row sm:items-center">
+                    <label class="flex flex-1 cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-xs text-[#8a7e72] transition hover:bg-[#3d3530] hover:text-[#d4b896]">
+                        <ImagePlus :size="15" />
+                        <span>Attach Image <span class="text-[#5c5249]">(1280×720 recommended, max 5MB)</span></span>
+                        <input type="file" accept="image/png, image/jpeg, image/webp, image/gif" class="hidden" @change="onFileChange" />
+                    </label>
+                    <div class="flex flex-1 items-center gap-2">
+                        <Youtube :size="15" class="flex-shrink-0 text-[#8a7e72]" />
+                        <input
+                            v-model="form.youtube_url"
+                            type="text"
+                            placeholder="Paste YouTube link instead..."
+                            class="flex-1 rounded-lg border border-[#3d3530] bg-[#1a1714] px-3 py-1.5 text-xs text-[#f5f0e8] placeholder-[#5c5249] outline-none transition-colors focus:border-[#ff7b1a44]"
+                        />
+                    </div>
+                </div>
+                <p v-if="mediaError" class="text-xs text-red-400">{{ mediaError }}</p>
+                <p v-if="form.errors.media" class="text-xs text-red-400">{{ form.errors.media }}</p>
+                <p v-if="form.errors.youtube_url" class="text-xs text-red-400">{{ form.errors.youtube_url }}</p>
+
+                <!-- Actions -->
+                <div class="flex items-center justify-end gap-2 border-t border-[#3d3530] pt-3">
+                    <RsButton variant="ghost" size="sm" @click="cancel">Cancel</RsButton>
+                    <RsButton variant="primary" size="sm" :loading="form.processing" :disabled="!form.content.trim()" @click="submit">
+                        Post
+                    </RsButton>
+                </div>
             </div>
-        </transition>
+        </Transition>
     </div>
 </template>
 
 <style scoped>
-.create-post {
-    background: #2a2520;
-    border: 1px solid #3d3530;
-    border-radius: 12px;
-    padding: 16px;
-    transition: border-color 0.2s;
-}
-.create-post:focus-within { border-color: #e8750a44; }
-
-.create-post-header {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    cursor: text;
-}
-.cp-avatar {
-    width: 38px; height: 38px;
-    border-radius: 50%;
-    object-fit: cover;
-    border: 2px solid #3d3530;
-    flex-shrink: 0;
-}
-.cp-input-fake {
-    flex: 1;
-    background: #1a1714;
-    border: 1px solid #3d3530;
-    border-radius: 20px;
-    padding: 9px 16px;
-    font-size: 14px;
-    color: #6b6055;
-    transition: border-color 0.2s;
-}
-.cp-input-fake.active { border-color: #e8750a44; }
-
-.create-post-body { margin-top: 14px; display: flex; flex-direction: column; gap: 12px; }
-
-.cp-textarea {
-    width: 100%;
-    background: #1a1714;
-    border: 1px solid #3d3530;
-    border-radius: 8px;
-    padding: 12px;
-    color: #f0ebe3;
-    font-size: 14px;
-    font-family: 'Inter', sans-serif;
-    resize: vertical;
-    outline: none;
-    transition: border-color 0.2s;
-    line-height: 1.6;
-}
-.cp-textarea:focus { border-color: #e8750a44; }
-
-.media-preview { position: relative; display: inline-block; }
-.media-thumb {
-    max-height: 200px;
-    border-radius: 8px;
-    border: 1px solid #3d3530;
-    object-fit: cover;
-}
-.media-remove {
-    position: absolute;
-    top: 6px; right: 6px;
-    background: #1a1714cc;
-    border: none;
-    color: #f0ebe3;
-    width: 24px; height: 24px;
-    border-radius: 50%;
-    cursor: pointer;
-    font-size: 12px;
-    display: flex; align-items: center; justify-content: center;
-}
-
-.cp-types {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-}
-.type-btn {
-    padding: 5px 12px;
-    border-radius: 20px;
-    border: 1px solid #3d3530;
-    background: none;
-    color: #6b6055;
-    font-size: 12px;
-    cursor: pointer;
-    transition: all 0.15s;
-    font-family: 'Inter', sans-serif;
-}
-.type-btn:hover { border-color: #6b6055; color: #c4a882; }
-.type-btn.selected { font-weight: 500; }
-
-.cp-actions {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    border-top: 1px solid #3d3530;
-    padding-top: 12px;
-}
-.cp-media-btn {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    font-size: 13px;
-    color: #6b6055;
-    cursor: pointer;
-    padding: 6px 10px;
-    border-radius: 6px;
-    transition: background 0.15s, color 0.15s;
-}
-.cp-media-btn:hover { background: #3d3530; color: #c4a882; }
-.hidden { display: none; }
-.cp-right-actions { display: flex; gap: 8px; }
-
-.btn-cancel {
-    padding: 7px 16px;
-    border-radius: 7px;
-    border: 1px solid #3d3530;
-    background: none;
-    color: #6b6055;
-    font-size: 13px;
-    cursor: pointer;
-    font-family: 'Inter', sans-serif;
-    transition: background 0.15s;
-}
-.btn-cancel:hover { background: #3d3530; color: #f0ebe3; }
-
-.btn-post {
-    padding: 7px 20px;
-    border-radius: 7px;
-    border: none;
-    background: #e8750a;
-    color: #fff;
-    font-size: 13px;
-    font-weight: 600;
-    cursor: pointer;
-    font-family: 'Inter', sans-serif;
-    transition: background 0.2s;
-}
-.btn-post:hover:not(:disabled) { background: #cf6608; }
-.btn-post:disabled { opacity: 0.5; cursor: not-allowed; }
-.cp-error { font-size: 12px; color: #e05555; }
-
-.expand-enter-active, .expand-leave-active { transition: opacity 0.2s; }
-.expand-enter-from, .expand-leave-to { opacity: 0; }
+.expand-enter-active, .expand-leave-active { transition: all 0.2s ease; }
+.expand-enter-from, .expand-leave-to { opacity: 0; transform: translateY(-6px); }
 </style>

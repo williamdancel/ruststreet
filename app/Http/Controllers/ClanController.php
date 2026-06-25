@@ -10,6 +10,8 @@ use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
+use App\Enums\RegionEnum;
+use App\Enums\PlatformEnum;
 
 class ClanController extends Controller
 {
@@ -17,18 +19,36 @@ class ClanController extends Controller
 
     public function show(Clan $clan): Response
     {
-        $clan->load(['owner.profile', 'activeMembers.user.profile', 'posts.user.profile']);
+        $clan->load([
+            'owner.profile', 'activeMembers.user.profile',
+            'posts.user.profile', 'posts.clan', 'posts.reactions', 'posts.comments.user.profile',
+        ]);
 
-        return Inertia::render('Clan/Show', [
-            'clan'      => $clan,
-            'myRole'    => $clan->getMemberRole(auth()->user()),
-            'isMember'  => $clan->activeMembers()->where('user_id', auth()->id())->exists(),
+        $authId = auth()->id();
+        $clan->posts->each(function ($post) use ($authId) {
+            $post->user_reaction = $authId
+                ? $post->reactions->firstWhere('user_id', $authId)
+                : null;
+        });
+
+        $myRole = auth()->check() ? $clan->getMemberRole(auth()->user()) : null;
+        $isMember = auth()->check() ? $clan->activeMembers()->where('user_id', auth()->id())->exists() : false;
+        $hasPendingApplication = auth()->check()
+            ? $clan->applications()->where('user_id', auth()->id())->where('status', 'pending')->exists()
+            : false;
+
+        return Inertia::render('clan/Show', [
+            'clan'                  => $clan,
+            'myRole'                => $myRole,
+            'isMember'               => $isMember,
+            'isOwner'                => auth()->check() && $clan->isOwner(auth()->user()),
+            'hasPendingApplication'  => $hasPendingApplication,
         ]);
     }
 
     public function create(): Response
     {
-        return Inertia::render('Clan/Create');
+        return Inertia::render('clan/Create');
     }
 
     public function store(Request $request): RedirectResponse
@@ -36,13 +56,20 @@ class ClanController extends Controller
         $data = $request->validate([
             'name'        => 'required|string|max:100',
             'description' => 'nullable|string|max:1000',
+            'discord'     => 'sometimes|nullable|string|max:100',
+            'region'      => ['nullable', Rule::enum(RegionEnum::class)],
+            'platforms'   => 'nullable|array',
+            'platforms.*' => [Rule::enum(PlatformEnum::class)],
         ]);
 
-        $clan = $this->clanService->createClan(auth()->user(), $data);
+        try {
+            $clan = $this->clanService->createClan(auth()->user(), $data);
+        } catch (\Exception $e) {
+            return back()->with('error', $e->getMessage());
+        }
 
-        return redirect()->route('clans.show', $clan)->with('success', 'Clan created.');
+        return redirect()->route('clans.show', $clan)->with('success', 'Clan created successfully.');
     }
-
     public function update(Request $request, Clan $clan): RedirectResponse
     {
         abort_if(!$clan->isOwner(auth()->user()), 403);
@@ -50,7 +77,10 @@ class ClanController extends Controller
         $data = $request->validate([
             'name'        => 'sometimes|string|max:100',
             'description' => 'nullable|string|max:1000',
-            'discord' => 'sometimes|nullable|string|max:100',
+            'discord'     => 'sometimes|nullable|string|max:100',
+            'region'      => ['nullable', Rule::enum(RegionEnum::class)],
+            'platforms'   => 'nullable|array',
+            'platforms.*' => [Rule::enum(PlatformEnum::class)],
         ]);
 
         $this->clanService->updateClan($clan, $data);
@@ -61,7 +91,12 @@ class ClanController extends Controller
     public function updateAvatar(Request $request, Clan $clan): RedirectResponse
     {
         abort_if(!$clan->isOwner(auth()->user()), 403);
-        $request->validate(['avatar' => 'required|image|max:2048']);
+        $request->validate([
+        'avatar' => 'required|file|mimes:jpg,jpeg,png,webp|max:2048',
+        ], [
+            'avatar.mimes' => 'Only PNG, JPG, JPEG, or WEBP images are allowed.',
+            'avatar.max'   => 'Avatar must be under 2MB.',
+        ]);
         $this->clanService->updateAvatar($clan, $request->file('avatar'));
         return back()->with('success', 'Clan avatar updated.');
     }
@@ -69,7 +104,12 @@ class ClanController extends Controller
     public function updateBackgroundImage(Request $request, Clan $clan): RedirectResponse
     {
         abort_if(!$clan->isOwner(auth()->user()), 403);
-        $request->validate(['background_image' => 'required|image|max:5120']);
+        $request->validate([
+        'background_image' => 'required|file|mimes:jpg,jpeg,png,webp|max:5120',
+        ], [
+            'background_image.mimes' => 'Only PNG, JPG, JPEG, or WEBP images are allowed.',
+            'background_image.max'   => 'Background Image must be under 5MB.',
+        ]);
         $this->clanService->updateBackgroundImage($clan, $request->file('background_image'));
         return back()->with('success', 'Background updated.');
     }
@@ -88,6 +128,13 @@ class ClanController extends Controller
 
         $this->clanService->updateBackgroundMusic($clan, $data['background_music']);
         return back()->with('success', 'Background music updated.');
+    }
+
+    public function edit(Clan $clan): Response
+    {
+        abort_if(!$clan->isOwner(auth()->user()), 403);
+
+        return Inertia::render('clan/Edit', ['clan' => $clan]);
     }
 
     public function join(Clan $clan): RedirectResponse

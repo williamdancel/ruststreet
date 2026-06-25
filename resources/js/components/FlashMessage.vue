@@ -1,44 +1,42 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { usePage } from '@inertiajs/vue3'
 
 const page = usePage()
 const flash = computed(() => page.props.flash as any)
+const visible = ref(true)
+
+watch(flash, () => { visible.value = true })
 </script>
 
 <template>
-    <div v-if="flash?.success" class="flash flash-success">
-        ✓ {{ flash.success }}
-    </div>
-    <div v-if="flash?.error" class="flash flash-error">
-        ✕ {{ flash.error }}
-    </div>
+    <Transition name="flash">
+        <div
+            v-if="visible && (flash?.success || flash?.error)"
+            class="fixed right-5 top-20 z-[200] max-w-sm"
+        >
+            <div
+                class="flex items-start gap-3 rounded-xl border px-4 py-3 shadow-2xl"
+                :class="flash?.success
+                    ? 'border-green-800 bg-green-950 text-green-400'
+                    : 'border-red-800 bg-red-950 text-red-400'"
+            >
+                <span class="mt-0.5 text-lg">{{ flash?.success ? '✓' : '✕' }}</span>
+                <div class="flex-1">
+                    <p class="text-sm font-medium">{{ flash?.success ?? flash?.error }}</p>
+                </div>
+                <button
+                    class="ml-2 text-xs opacity-60 hover:opacity-100"
+                    @click="visible = false"
+                >✕</button>
+            </div>
+        </div>
+    </Transition>
 </template>
 
 <style scoped>
-.flash {
-    position: fixed;
-    top: 80px; right: 20px;
-    padding: 12px 20px;
-    border-radius: 8px;
-    font-size: 14px;
-    font-weight: 500;
-    z-index: 500;
-    animation: slideIn 0.3s ease;
-    box-shadow: 0 4px 16px #0006;
-}
-.flash-success {
-    background: #1a3a1a;
-    border: 1px solid #4caf50;
-    color: #81c784;
-}
-.flash-error {
-    background: #3a1a1a;
-    border: 1px solid #e05555;
-    color: #ef9a9a;
-}
-@keyframes slideIn {
-    from { opacity: 0; transform: translateX(20px); }
-    to   { opacity: 1; transform: translateX(0); }
-}
+.flash-enter-active { transition: all 0.3s ease; }
+.flash-leave-active { transition: all 0.3s ease; }
+.flash-enter-from { opacity: 0; transform: translateX(20px); }
+.flash-leave-to   { opacity: 0; transform: translateX(20px); }
 </style>

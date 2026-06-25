@@ -14,20 +14,13 @@ class PlayerStatService
     {
         return PlayerStat::updateOrCreate(
             ['user_id' => $user->id],
-            [
-                'hours_played'              => $data['hours_played']             ?? null,
-                'group_preference'          => $data['group_preference']         ?? null,
-                'favorite_weapon'           => $data['favorite_weapon']          ?? null,
-                'skill_raider'              => $data['skill_raider']             ?? null,
-                'skill_pvp'                 => $data['skill_pvp']                ?? null,
-                'skill_node_farmer'         => $data['skill_node_farmer']        ?? null,
-                'skill_tea_farmer'          => $data['skill_tea_farmer']         ?? null,
-                'skill_fish_farmer'         => $data['skill_fish_farmer']        ?? null,
-                'skill_monument_knowledge'  => $data['skill_monument_knowledge'] ?? null,
-                'skill_components_farmer'   => $data['skill_components_farmer']  ?? null,
-                'skill_electrician'         => $data['skill_electrician']        ?? null,
-                'skill_base_build'          => $data['skill_base_build']         ?? null,
-            ]
+            array_merge(
+                ['hours_played' => $data['hours_played'] ?? null, 'group_preference' => $data['group_preference'] ?? null,
+                'favorite_weapon' => $data['favorite_weapon'] ?? null, 'favorite_monument' => $data['favorite_monument'] ?? null],
+                collect(PlayerStat::$skillColumns)->keys()
+                    ->mapWithKeys(fn($key) => [$key => $data[$key] ?? null])
+                    ->toArray()
+            )
         );
     }
 
@@ -51,6 +44,13 @@ class PlayerStatService
         string $type,
         ?string $caption = null
     ): PlayerScreenshot {
+        // Enforce 5 total screenshots across all types
+        $total = $user->playerScreenshots()->count();
+
+        if ($total >= 5) {
+            throw new \Exception('Maximum of 5 screenshots allowed across all types.');
+        }
+
         $path = $file->store('screenshots', 'public');
 
         return PlayerScreenshot::create([

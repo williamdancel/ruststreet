@@ -7,20 +7,24 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use App\Enums\RegionEnum;
 
 class Clan extends Model
 {
     use SoftDeletes;
 
     protected $fillable = [
-        'owner_id', 'name', 'slug', 'avatar',
-        'background_image', 'background_music',
-        'description', 'discord', 'status',
+        'owner_id', 'name', 'slug', 'avatar', 'background_image', 'background_music',
+        'description', 'discord', 'region', 'platforms', 'status',
     ];
 
     protected $casts = [
-        'status' => ClanStatusEnum::class,
+        'status'    => ClanStatusEnum::class,
+        'region'    => RegionEnum::class,
+        'platforms' => 'array',
     ];
+
+    protected $appends = ['avatar_url', 'background_url'];
 
     public function owner(): BelongsTo
     {
@@ -60,10 +64,12 @@ class Clan extends Model
 
     public function getMemberRole(User $user): ?string
     {
-        return $this->clanMembers()
+        $role = $this->clanMembers()
             ->where('user_id', $user->id)
             ->whereNull('left_at')
             ->value('role');
+
+        return $role instanceof \App\Enums\ClanRoleEnum ? $role->value : $role;
     }
 
     public function getAvatarUrlAttribute(): string
@@ -77,6 +83,16 @@ class Clan extends Model
     {
         return $this->background_image
             ? asset('storage/' . $this->background_image)
-            : asset('images/default-bg.jpg');
+            : asset('images/default-bg.png');
+    }
+    
+    public function applications(): HasMany
+    {
+        return $this->hasMany(ClanApplication::class);
+    }
+
+    public function pendingApplications(): HasMany
+    {
+        return $this->hasMany(ClanApplication::class)->where('status', 'pending');
     }
 }

@@ -1,7 +1,21 @@
 <script setup lang="ts">
-import { ref } from 'vue'
-import { useForm, router } from '@inertiajs/vue3'
-import { route } from 'ziggy-js'
+import { ref, computed } from 'vue'
+import { Link, router, useForm } from '@inertiajs/vue3'
+import {
+    ThumbsUp, Flame, PartyPopper, Skull, MessageCircle,
+    Trash2, Flag, Send, X,Pencil, Check as CheckIcon
+} from '@lucide/vue'
+import RsAvatar from '@/components/RsAvatar.vue'
+import RsModal from '@/components/RsModal.vue'
+import RsButton from '@/components/RsButton.vue'
+import { store as commentStore, destroy as commentDestroy } from '@/routes/comments'
+import { toggle as reactionToggle } from '@/routes/reactions'
+import { destroy as postDestroy } from '@/routes/posts'
+import { post as reportPost } from '@/routes/report'
+import { show as userShow } from '@/routes/users'
+import { show as clanShow } from '@/routes/clans'
+import { update as postUpdate } from '@/routes/posts'
+import { update as commentUpdate } from '@/routes/comments'
 
 const props = defineProps<{
     post: any
@@ -9,405 +23,344 @@ const props = defineProps<{
 }>()
 
 const showComments = ref(false)
-const commentForm = useForm({ content: '' })
+const showReportModal = ref(false)
+const showDeleteConfirm = ref(false)
 
-const reactionTypes = [
-    { type: 'like', emoji: '👍' },
-    { type: 'hype', emoji: '🔥' },
-    { type: 'gg',   emoji: '🎉' },
-    { type: 'rip',  emoji: '💀' },
+const commentForm = useForm({ content: '' })
+const reportForm = useForm({ reason: '', notes: '' })
+
+const postTypeConfig: Record<string, { label: string; color: string }> = {
+    general:          { label: 'General',         color: '#8a7e72' },
+    experience:       { label: 'Experience',       color: '#ff7b1a' },
+    recruiting:       { label: 'Recruiting',        color: '#22c55e' },
+    looking_for_clan: { label: 'Looking for Clan',  color: '#3b82f6' },
+}
+
+const reactionConfig = [
+    { type: 'like', icon: ThumbsUp, label: 'Like' },
+    { type: 'hype', icon: Flame,    label: 'Hype' },
+    { type: 'gg',   icon: PartyPopper, label: 'GG' },
+    { type: 'rip',  icon: Skull,    label: 'RIP' },
 ]
 
-const postTypeColors: Record<string, string> = {
-    general:          '#6b6055',
-    experience:       '#e8750a',
-    recruiting:       '#4caf50',
-    looking_for_clan: '#2196f3',
+const reportReasons = [
+    { value: 'inappropriate_content', label: 'Inappropriate Content' },
+    { value: 'harassment',            label: 'Harassment' },
+    { value: 'spam',                  label: 'Spam' },
+    { value: 'hate_speech',           label: 'Hate Speech' },
+    { value: 'other',                 label: 'Other' },
+]
+
+const typeConfig = computed(() => postTypeConfig[props.post.type] ?? postTypeConfig.general)
+const isOwn = computed(() => props.authUser?.id === props.post.user_id)
+const userReaction = computed(() => props.post.user_reaction?.type ?? null)
+
+const editingPost = ref(false)
+const editPostForm = useForm({ content: props.post.content })
+
+function startEditPost() {
+    editPostForm.content = props.post.content
+    editingPost.value = true
 }
 
-const postTypeLabels: Record<string, string> = {
-    general:          'General',
-    experience:       'Experience',
-    recruiting:       'Recruiting',
-    looking_for_clan: 'Looking for Clan',
-}
-
-function react(type: string) {
-    router.post(route('reactions.toggle', { post: props.post.id }), { type }, {
+function saveEditPost() {
+    editPostForm.patch(postUpdate(props.post.id).url, {
         preserveScroll: true,
+        onSuccess: () => { editingPost.value = false },
     })
 }
 
+const editingCommentId = ref<number | null>(null)
+const editCommentForm = useForm({ content: '' })
+
+function timeAgo(date: string): string {
+    const s = Math.floor((Date.now() - new Date(date).getTime()) / 1000)
+    if (s < 60)    return `${s}s`
+    if (s < 3600)  return `${Math.floor(s / 60)}m`
+    if (s < 86400) return `${Math.floor(s / 3600)}h`
+    return `${Math.floor(s / 86400)}d`
+}
+
+function react(type: string) {
+    if (!props.authUser) { router.visit('/login'); return }
+    router.post(reactionToggle(props.post.id).url, { type }, { preserveScroll: true })
+}
+
 function submitComment() {
-    commentForm.post(route('comments.store', { post: props.post.id }), {
+    if (!props.authUser) { router.visit('/login'); return }
+    commentForm.post(commentStore(props.post.id).url, {
         preserveScroll: true,
         onSuccess: () => commentForm.reset(),
     })
 }
 
 function deletePost() {
-    if (!confirm('Delete this post?')) return
-    router.delete(route('posts.destroy', { post: props.post.id }), {
-        preserveScroll: true,
-    })
+    router.delete(postDestroy(props.post.id).url, { preserveScroll: true })
+    showDeleteConfirm.value = false
 }
 
 function deleteComment(commentId: number) {
-    if (!confirm('Delete this comment?')) return
-    router.delete(route('comments.destroy', { comment: commentId }), {
-        preserveScroll: true,
+    router.delete(commentDestroy(commentId).url, { preserveScroll: true })
+}
+
+function submitReport() {
+    reportForm.post(reportPost(props.post.id).url, {
+        onSuccess: () => { showReportModal.value = false; reportForm.reset() },
     })
 }
 
-function timeAgo(date: string): string {
-    const seconds = Math.floor((Date.now() - new Date(date).getTime()) / 1000)
-    if (seconds < 60)    return `${seconds}s ago`
-    if (seconds < 3600)  return `${Math.floor(seconds / 60)}m ago`
-    if (seconds < 86400) return `${Math.floor(seconds / 3600)}h ago`
-    return `${Math.floor(seconds / 86400)}d ago`
+function startEditComment(comment: any) {
+    editCommentForm.content = comment.content
+    editingCommentId.value = comment.id
+}
+function saveEditComment(commentId: number) {
+    editCommentForm.patch(commentUpdate(commentId).url, {
+        preserveScroll: true,
+        onSuccess: () => { editingCommentId.value = null },
+    })
 }
 </script>
 
 <template>
-    <article class="post-card">
-        <!-- Post header -->
-        <div class="post-header">
-            <a :href="route('users.show', { name: post.user.name })" class="post-user">
-                <img
-                    :src="post.user.avatar_url ?? '/images/default-avatar.png'"
-                    :alt="post.user.name"
-                    class="post-avatar"
-                />
-                <div>
-                    <p class="post-username">{{ post.user.name }}</p>
-                    <p class="post-meta">
-                        {{ timeAgo(post.created_at) }}
-                        <span v-if="post.clan" class="post-clan">
-                            · in
-                            <a :href="route('clans.show', { clan: post.clan.slug })" class="clan-link">
-                                {{ post.clan.name }}
-                            </a>
-                        </span>
+    <article class="overflow-hidden rounded-2xl border border-[#3d3530] bg-gradient-to-br from-[#2a2520] to-[#221e1a] transition-colors hover:border-[#524740]">
+        <!-- Header -->
+        <div class="flex items-start justify-between gap-2 p-3 sm:p-4">
+            <Link :href="userShow(post.user.name).url" class="flex min-w-0 items-center gap-2.5 no-underline sm:gap-3">
+                <RsAvatar :src="post.user.avatar_url" :alt="post.user.name" size="md" ring />
+                <div class="min-w-0">
+                    <p class="truncate font-semibold text-[#f5f0e8] hover:text-[#ff9438] transition-colors">
+                        {{ post.user.name }}
                     </p>
+                    <div class="flex items-center gap-1.5 text-xs text-[#8a7e72]">
+                        <span>{{ timeAgo(post.created_at) }} ago</span>
+                        <span v-if="post.clan" class="truncate">
+                            · in
+                            <Link :href="clanShow(post.clan.slug).url" class="text-[#ff9438] hover:underline">
+                                {{ post.clan.name }}
+                            </Link>
+                        </span>
+                    </div>
                 </div>
-            </a>
+            </Link>
 
-            <div class="post-header-right">
-                <!-- Post type badge -->
+            <div class="flex flex-shrink-0 items-center gap-1.5 sm:gap-2">
                 <span
-                    class="type-badge"
-                    :style="{ color: postTypeColors[post.type], borderColor: postTypeColors[post.type] + '44', background: postTypeColors[post.type] + '11' }"
+                    class="hidden rounded-full border px-2.5 py-0.5 text-[11px] font-semibold sm:inline-block"
+                    :style="{ color: typeConfig.color, borderColor: typeConfig.color + '44', background: typeConfig.color + '14' }"
                 >
-                    {{ postTypeLabels[post.type] }}
+                    {{ typeConfig.label }}
                 </span>
+                <span
+                    class="inline-block h-2 w-2 rounded-full sm:hidden"
+                    :style="{ background: typeConfig.color }"
+                    :title="typeConfig.label"
+                />
 
-                <!-- Delete (own post) -->
                 <button
-                    v-if="authUser?.id === post.user_id"
-                    class="post-delete-btn"
-                    @click="deletePost"
-                    title="Delete post"
+                    v-if="isOwn"
+                    class="rounded-lg p-1.5 text-[#8a7e72] transition hover:bg-[#3d3530] hover:text-[#ff9438]"
+                    title="Edit post"
+                    @click="startEditPost"
                 >
-                    🗑
+                    <Pencil :size="15" />
                 </button>
-
-                <!-- Report -->
-                
-                    v-else
-                    :href="route('report.post', { post: post.id })"
-                    class="post-report-btn"
-                    title="Report post"
+                <button
+                    v-if="isOwn"
+                    class="rounded-lg p-1.5 text-[#8a7e72] transition hover:bg-[#3d3530] hover:text-[#ef4444]"
+                    title="Delete post"
+                    @click="showDeleteConfirm = true"
                 >
-                    ⚑
-                </a>
+                    <Trash2 :size="15" />
+                </button>
+                <button
+                    v-else-if="authUser"
+                    class="rounded-lg p-1.5 text-[#8a7e72] transition hover:bg-[#3d3530] hover:text-[#ff9438]"
+                    title="Report post"
+                    @click="showReportModal = true"
+                >
+                    <Flag :size="15" />
+                </button>
             </div>
         </div>
 
         <!-- Content -->
-        <div class="post-content">{{ post.content }}</div>
-
-        <!-- Media -->
-        <div v-if="post.media_url" class="post-media">
-            <img :src="post.media_url" alt="post media" class="post-img" />
+        <div v-if="!editingPost" class="whitespace-pre-wrap px-3 pb-3 text-sm leading-relaxed text-[#d8d0c4] sm:px-4">
+            {{ post.content }}
+        </div>
+        <div v-else class="px-3 pb-3 sm:px-4">
+            <textarea
+                v-model="editPostForm.content"
+                rows="3"
+                class="w-full resize-none rounded-xl border border-[#ff7b1a44] bg-[#100e0c] p-3 text-sm text-[#f5f0e8] outline-none"
+            />
+            <div class="mt-2 flex justify-end gap-2">
+                <RsButton variant="ghost" size="sm" @click="editingPost = false">Cancel</RsButton>
+                <RsButton variant="primary" size="sm" :loading="editPostForm.processing" @click="saveEditPost">
+                    <CheckIcon :size="13" /> Save
+                </RsButton>
+            </div>
+        </div>
+        
+        <!-- Media (image) -->
+        <div v-if="post.media_url" class="px-3 pb-3 sm:px-4">
+            <img :src="post.media_url" alt="Post media" class="w-full rounded-xl border border-[#3d3530] object-cover" style="max-height: 420px" />
         </div>
 
-        <!-- Reactions -->
-        <div class="post-reactions">
-            <div class="reaction-buttons">
+        <!-- YouTube embed -->
+        <div v-if="post.youtube_embed_url" class="px-3 pb-3 sm:px-4">
+            <div class="aspect-video w-full overflow-hidden rounded-xl border border-[#3d3530]">
+                <iframe :src="post.youtube_embed_url" class="h-full w-full" allow="encrypted-media" frameborder="0" />
+            </div>
+        </div>
+
+        <!-- Reactions bar -->
+        <div class="flex items-center justify-between gap-2 border-t border-[#3d3530] px-3 py-2 sm:px-4">
+            <div class="flex items-center gap-0.5 sm:gap-1">
                 <button
-                    v-for="r in reactionTypes"
+                    v-for="r in reactionConfig"
                     :key="r.type"
-                    class="reaction-btn"
-                    :class="{ reacted: post.user_reaction?.type === r.type }"
+                    class="flex items-center gap-1 rounded-lg border px-2 py-1.5 text-sm transition sm:px-2.5"
+                    :class="userReaction === r.type
+                        ? 'border-[#ff7b1a44] bg-[#ff7b1a1f] text-[#ff9438]'
+                        : 'border-transparent text-[#8a7e72] hover:bg-[#3d3530]'"
+                    :title="r.label"
                     @click="react(r.type)"
                 >
-                    {{ r.emoji }}
+                    <component :is="r.icon" :size="15" />
                 </button>
             </div>
-
-            <div class="reaction-counts">
-                <span class="count-item">
-                    {{ post.reactions_count }} reactions
-                </span>
-                <button class="count-item comment-toggle" @click="showComments = !showComments">
-                    {{ post.comments_count }} comments
+            <div class="flex items-center gap-3 text-xs text-[#8a7e72] sm:gap-4">
+                <span class="hidden sm:inline">{{ post.reactions_count }} reactions</span>
+                <span class="sm:hidden">{{ post.reactions_count }}</span>
+                <button
+                    class="flex items-center gap-1 transition hover:text-[#ff9438]"
+                    @click="showComments = !showComments"
+                >
+                    <MessageCircle :size="14" />
+                    {{ post.comments_count }}
                 </button>
             </div>
         </div>
 
         <!-- Comments -->
-        <transition name="fade">
-            <div v-if="showComments" class="post-comments">
-                <!-- Comment list -->
-                <div
-                    v-for="comment in post.comments"
-                    :key="comment.id"
-                    class="comment"
-                >
-                    <img
-                        :src="comment.user.avatar_url ?? '/images/default-avatar.png'"
-                        :alt="comment.user.name"
-                        class="comment-avatar"
-                    />
-                    <div class="comment-body">
-                        <div class="comment-header">
-                            <a :href="route('users.show', { name: comment.user.name })" class="comment-username">
-                                {{ comment.user.name }}
-                            </a>
-                            <span class="comment-time">{{ timeAgo(comment.created_at) }}</span>
-                            <button
-                                v-if="authUser?.id === comment.user_id"
-                                class="comment-delete"
-                                @click="deleteComment(comment.id)"
-                            >✕</button>
+        <Transition name="slide">
+            <div v-if="showComments" class="border-t border-[#3d3530]">
+                <div class="max-h-64 overflow-y-auto">
+                    <div
+                        v-for="comment in post.comments"
+                        :key="comment.id"
+                        class="flex gap-2.5 border-b border-[#3d353044] px-3 py-3 last:border-0 sm:gap-3 sm:px-4"
+                    >
+                        <RsAvatar :src="comment.user.avatar_url" size="sm" />
+                        <div class="min-w-0 flex-1">
+                            <div class="flex items-center justify-between gap-2">
+                                <Link :href="userShow(comment.user.name).url" class="truncate text-xs font-semibold text-[#f5f0e8] hover:text-[#ff9438] transition-colors">
+                                    {{ comment.user.name }}
+                                </Link>
+                                <div class="flex flex-shrink-0 items-center gap-2">
+                                    <span class="text-[10px] text-[#8a7e72]">{{ timeAgo(comment.created_at) }}</span>
+                                    <button
+                                        v-if="authUser?.id === comment.user_id && editingCommentId !== comment.id"
+                                        class="text-[#8a7e72] hover:text-[#ff9438] transition-colors"
+                                        @click="startEditComment(comment)"
+                                    >
+                                        <Pencil :size="11" />
+                                    </button>
+                                    <button
+                                        v-if="authUser?.id === comment.user_id"
+                                        class="text-[#8a7e72] hover:text-[#ef4444] transition-colors"
+                                        @click="deleteComment(comment.id)"
+                                    >
+                                        <X :size="11" />
+                                    </button>
+                                </div>
+                            </div>
+
+                            <p v-if="editingCommentId !== comment.id" class="mt-0.5 whitespace-pre-wrap text-xs leading-relaxed text-[#d4b896]">
+                                {{ comment.content }}
+                            </p>
+                            <div v-else class="mt-1.5 flex flex-col gap-1.5">
+                                <textarea
+                                    v-model="editCommentForm.content"
+                                    rows="2"
+                                    class="w-full resize-none rounded-lg border border-[#ff7b1a44] bg-[#100e0c] p-2 text-xs text-[#f5f0e8] outline-none"
+                                />
+                                <div class="flex justify-end gap-1.5">
+                                    <button class="text-[10px] text-[#8a7e72] hover:text-[#f5f0e8]" @click="editingCommentId = null">Cancel</button>
+                                    <button class="text-[10px] font-semibold text-[#ff9438] hover:underline" @click="saveEditComment(comment.id)">Save</button>
+                                </div>
+                            </div>
                         </div>
-                        <p class="comment-content">{{ comment.content }}</p>
+                    </div>
+                    <div v-if="!post.comments?.length" class="px-4 py-6 text-center text-xs text-[#8a7e72]">
+                        No comments yet. Be the first!
                     </div>
                 </div>
 
-                <!-- Add comment -->
-                <div class="comment-form">
-                    <img
-                        :src="authUser?.avatar_url ?? '/images/default-avatar.png'"
-                        :alt="authUser?.name"
-                        class="comment-avatar"
-                    />
-                    <div class="comment-input-wrap">
+                <div class="flex gap-2.5 border-t border-[#3d3530] p-3 sm:gap-3">
+                    <RsAvatar :src="authUser?.avatar_url" size="sm" />
+                    <div class="flex flex-1 items-center gap-2 rounded-full border border-[#3d3530] bg-[#100e0c] px-3 transition-colors focus-within:border-[#ff7b1a55] sm:px-4">
                         <input
                             v-model="commentForm.content"
                             type="text"
                             placeholder="Write a comment..."
-                            class="comment-input"
+                            class="flex-1 bg-transparent py-2 text-sm text-[#f5f0e8] placeholder-[#5c5249] outline-none"
                             @keyup.enter="submitComment"
                         />
                         <button
-                            class="comment-submit"
-                            :disabled="!commentForm.content.trim()"
+                            class="text-[#ff7b1a] transition hover:text-[#ff9438] disabled:opacity-30"
+                            :disabled="!commentForm.content.trim() || commentForm.processing"
                             @click="submitComment"
-                        >↵</button>
+                        >
+                            <Send :size="15" />
+                        </button>
                     </div>
                 </div>
             </div>
-        </transition>
+        </Transition>
     </article>
+
+    <RsModal title="Delete Post" :show="showDeleteConfirm" @close="showDeleteConfirm = false">
+        <p class="text-sm text-[#d4b896]">Are you sure you want to delete this post? This cannot be undone.</p>
+        <template #footer>
+            <RsButton variant="ghost" size="sm" @click="showDeleteConfirm = false">Cancel</RsButton>
+            <RsButton variant="danger" size="sm" @click="deletePost">Delete</RsButton>
+        </template>
+    </RsModal>
+
+    <RsModal title="Report Post" :show="showReportModal" @close="showReportModal = false">
+        <div class="flex flex-col gap-4">
+            <div class="flex flex-col gap-1.5">
+                <label class="text-xs font-bold uppercase tracking-wider text-[#d4b896]">Reason</label>
+                <select
+                    v-model="reportForm.reason"
+                    class="rounded-xl border border-[#3d3530] bg-[#100e0c] px-3 py-2.5 text-sm text-[#f5f0e8] outline-none transition-colors focus:border-[#ff7b1a]"
+                >
+                    <option value="">Select a reason...</option>
+                    <option v-for="r in reportReasons" :key="r.value" :value="r.value">{{ r.label }}</option>
+                </select>
+                <p v-if="reportForm.errors.reason" class="text-xs text-red-400">{{ reportForm.errors.reason }}</p>
+            </div>
+            <div class="flex flex-col gap-1.5">
+                <label class="text-xs font-bold uppercase tracking-wider text-[#d4b896]">Notes (optional)</label>
+                <textarea
+                    v-model="reportForm.notes"
+                    rows="3"
+                    placeholder="Describe the issue..."
+                    class="resize-none rounded-xl border border-[#3d3530] bg-[#100e0c] px-3 py-2.5 text-sm text-[#f5f0e8] placeholder-[#5c5249] outline-none transition-colors focus:border-[#ff7b1a]"
+                />
+            </div>
+        </div>
+        <template #footer>
+            <RsButton variant="ghost" size="sm" @click="showReportModal = false">Cancel</RsButton>
+            <RsButton variant="danger" size="sm" :loading="reportForm.processing" :disabled="!reportForm.reason" @click="submitReport">
+                Submit Report
+            </RsButton>
+        </template>
+    </RsModal>
 </template>
 
 <style scoped>
-.post-card {
-    background: #2a2520;
-    border: 1px solid #3d3530;
-    border-radius: 12px;
-    overflow: hidden;
-    transition: border-color 0.2s;
-}
-.post-card:hover { border-color: #4d4540; }
-
-.post-header {
-    display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    padding: 16px 16px 0;
-}
-.post-user {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    text-decoration: none;
-}
-.post-avatar {
-    width: 40px; height: 40px;
-    border-radius: 50%;
-    object-fit: cover;
-    border: 2px solid #3d3530;
-    flex-shrink: 0;
-}
-.post-username { font-size: 14px; font-weight: 600; color: #f0ebe3; }
-.post-meta { font-size: 12px; color: #6b6055; margin-top: 2px; }
-.post-clan { }
-.clan-link { color: #e8750a; text-decoration: none; }
-.clan-link:hover { text-decoration: underline; }
-
-.post-header-right { display: flex; align-items: center; gap: 8px; }
-.type-badge {
-    font-size: 11px;
-    font-weight: 500;
-    padding: 3px 8px;
-    border-radius: 12px;
-    border: 1px solid;
-}
-.post-delete-btn, .post-report-btn {
-    background: none;
-    border: none;
-    cursor: pointer;
-    font-size: 14px;
-    color: #6b6055;
-    padding: 4px;
-    border-radius: 4px;
-    text-decoration: none;
-    transition: color 0.15s;
-}
-.post-delete-btn:hover { color: #e05555; }
-.post-report-btn:hover { color: #e8750a; }
-
-.post-content {
-    padding: 14px 16px;
-    font-size: 14px;
-    line-height: 1.7;
-    color: #d4cfc8;
-    white-space: pre-wrap;
-    word-break: break-word;
-}
-
-.post-media { padding: 0 16px 14px; }
-.post-img {
-    width: 100%;
-    max-height: 400px;
-    object-fit: cover;
-    border-radius: 8px;
-    border: 1px solid #3d3530;
-}
-
-.post-reactions {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 10px 16px;
-    border-top: 1px solid #3d3530;
-}
-.reaction-buttons { display: flex; gap: 4px; }
-.reaction-btn {
-    background: none;
-    border: 1px solid transparent;
-    border-radius: 6px;
-    padding: 5px 10px;
-    font-size: 16px;
-    cursor: pointer;
-    transition: all 0.15s;
-}
-.reaction-btn:hover { background: #3d3530; }
-.reaction-btn.reacted { background: #e8750a22; border-color: #e8750a44; }
-
-.reaction-counts { display: flex; gap: 16px; }
-.count-item {
-    font-size: 12px;
-    color: #6b6055;
-}
-.comment-toggle {
-    background: none;
-    border: none;
-    cursor: pointer;
-    font-family: 'Inter', sans-serif;
-    transition: color 0.15s;
-}
-.comment-toggle:hover { color: #e8750a; }
-
-/* Comments */
-.post-comments {
-    border-top: 1px solid #3d3530;
-    padding: 14px 16px;
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-}
-.comment {
-    display: flex;
-    gap: 10px;
-    align-items: flex-start;
-}
-.comment-avatar {
-    width: 30px; height: 30px;
-    border-radius: 50%;
-    object-fit: cover;
-    border: 1px solid #3d3530;
-    flex-shrink: 0;
-}
-.comment-body { flex: 1; }
-.comment-header {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    margin-bottom: 3px;
-}
-.comment-username {
-    font-size: 13px;
-    font-weight: 600;
-    color: #f0ebe3;
-    text-decoration: none;
-}
-.comment-username:hover { color: #e8750a; }
-.comment-time { font-size: 11px; color: #6b6055; }
-.comment-delete {
-    background: none;
-    border: none;
-    color: #6b6055;
-    cursor: pointer;
-    font-size: 10px;
-    margin-left: auto;
-    padding: 2px 4px;
-}
-.comment-delete:hover { color: #e05555; }
-.comment-content { font-size: 13px; color: #d4cfc8; line-height: 1.5; }
-
-.comment-form {
-    display: flex;
-    gap: 10px;
-    align-items: center;
-    border-top: 1px solid #3d3530;
-    padding-top: 12px;
-}
-.comment-input-wrap {
-    flex: 1;
-    display: flex;
-    background: #1a1714;
-    border: 1px solid #3d3530;
-    border-radius: 20px;
-    overflow: hidden;
-    transition: border-color 0.2s;
-}
-.comment-input-wrap:focus-within { border-color: #e8750a44; }
-.comment-input {
-    flex: 1;
-    background: none;
-    border: none;
-    padding: 8px 14px;
-    color: #f0ebe3;
-    font-size: 13px;
-    font-family: 'Inter', sans-serif;
-    outline: none;
-}
-.comment-input::placeholder { color: #6b6055; }
-.comment-submit {
-    background: none;
-    border: none;
-    color: #e8750a;
-    padding: 8px 14px;
-    cursor: pointer;
-    font-size: 16px;
-    transition: color 0.15s;
-}
-.comment-submit:hover:not(:disabled) { color: #cf6608; }
-.comment-submit:disabled { opacity: 0.3; cursor: not-allowed; }
-
-.fade-enter-active, .fade-leave-active { transition: opacity 0.2s; }
-.fade-enter-from, .fade-leave-to { opacity: 0; }
+.slide-enter-active, .slide-leave-active { transition: all 0.2s ease; }
+.slide-enter-from, .slide-leave-to { opacity: 0; transform: translateY(-8px); }
 </style>
